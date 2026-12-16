@@ -25,8 +25,9 @@ Screenshots show sample data.
 
 ### A timer that stays out of the way
 
-<img src="docs/controls.png" width="390" align="right" alt="The timer with its controls showing: start, restart, dashboard, deep focus, pin and close">
+<img src="docs/controls.png" width="390" align="right" alt="The timer before a block, with the length picker and its controls showing: start, restart, dashboard, deep focus, pin and close">
 
+- Choose the length before each block: − and + move it by 5 minutes, or pick any from 5 to 90.
 - Frameless, 260 × 150 and resizable, on top of your other windows unless you unpin it.
 - Controls appear only when you point at it. Drag it from anywhere.
 - One dot for each block completed today.

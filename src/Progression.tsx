@@ -1,16 +1,14 @@
-import { invoke } from "@tauri-apps/api/core";
 import { useState } from "react";
-import type { Stats } from "./api";
+import { LENGTHS, setTarget, type Stats } from "./api";
 import { Stat } from "./Tracking";
 
-const RUNGS = Array.from({ length: 18 }, (_, i) => (i + 1) * 5);
 const NONE = { active_days: 0, completed: 0, clean: 0, ready: false };
 const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"}`;
 
 export function Progression({ stats, target }: { stats: Stats; target: number }) {
   const [error, setError] = useState("");
-  const setTarget = (minutes: number) =>
-    invoke("set_target", { minutes }).then(() => setError(""), (e) => setError(String(e)));
+  const change = (minutes: number) =>
+    setTarget(minutes).then(() => setError(""), (e) => setError(String(e)));
   const here = stats.rungs[target] ?? NONE;
   const start = stats.starting_minutes ?? target;
 
@@ -21,8 +19,8 @@ export function Progression({ stats, target }: { stats: Stats; target: number })
         <div className="flex flex-wrap items-center gap-4">
           <span className="text-5xl font-semibold">{target}m</span>
           <span className="flex-1" />
-          <button className="btn" disabled={target <= 5} onClick={() => setTarget(target - 5)}>−5 min</button>
-          <button className="btn" style={{ borderColor: "var(--accent)" }} disabled={target >= 90} onClick={() => setTarget(target + 5)}>+5 min (Level up)</button>
+          <button className="btn" disabled={target <= 5} onClick={() => change(target - 5)}>−5 min</button>
+          <button className="btn" style={{ borderColor: "var(--accent)" }} disabled={target >= 90} onClick={() => change(target + 5)}>+5 min (Level up)</button>
         </div>
         {error && <p role="alert" className="mt-2 text-danger">{error}</p>}
         <p className="mt-3 text-dim">
@@ -40,7 +38,7 @@ export function Progression({ stats, target }: { stats: Stats; target: number })
       <section className="card">
         <h2>Mastery ladder</h2>
         <ol className="flex h-36 items-end gap-1">
-          {RUNGS.map((m) => {
+          {LENGTHS.map((m) => {
             const rung = stats.rungs[m] ?? NONE;
             const current = m === target;
             const label = `${m} minutes: ${plural(rung.completed, "completed block")}${current ? ", current" : ""}${m === start ? ", where you started" : ""}`;

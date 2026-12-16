@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { act, clock, keyLabel, useTauriEvent, type TimerCue, type View } from "./api";
+import { act, clock, keyLabel, LENGTHS, setTarget, useTauriEvent, type TimerCue, type View } from "./api";
 import { play } from "./audio";
 import { Icon } from "./icons";
 
@@ -36,7 +36,7 @@ export function Timer({ view, deep }: { view: View; deep: boolean }) {
       data-deep={deep || undefined}
       data-awake={awake || undefined}
       onMouseDown={(e) => {
-        if (!deep && e.button === 0 && !(e.target as Element).closest("button")) void getCurrentWindow().startDragging();
+        if (!deep && e.button === 0 && !(e.target as Element).closest("button, select")) void getCurrentWindow().startDragging();
       }}
     >
       <div className="ambient" aria-hidden />
@@ -86,7 +86,7 @@ export function Timer({ view, deep }: { view: View; deep: boolean }) {
           </>
         ) : (
           <>
-            <span>{timer.target_minutes}m</span>
+            {phase === "idle" ? <LengthPicker minutes={timer.target_minutes} /> : <span>{timer.target_minutes}m</span>}
             <span className="dots" role="img" aria-label={`${completed_today} blocks completed today`} title={`${completed_today} blocks today`}>
               {Array.from({ length: Math.min(completed_today, 8) }, (_, i) => <i key={i} />)}
               {completed_today > 8 && `+${completed_today - 8}`}
@@ -95,6 +95,19 @@ export function Timer({ view, deep }: { view: View; deep: boolean }) {
         )}
       </footer>
     </main>
+  );
+}
+
+/** Chooses the next block's length. It can't change once the block is running. */
+function LengthPicker({ minutes }: { minutes: number }) {
+  return (
+    <span className="picker">
+      <button className="pill" onClick={() => setTarget(minutes - 5)} disabled={minutes <= LENGTHS[0]} aria-label="5 minutes less">−</button>
+      <select className="pill" value={minutes} onChange={(e) => setTarget(Number(e.target.value))} aria-label="Block length" title="Block length">
+        {LENGTHS.map((m) => <option key={m} value={m}>{m} min</option>)}
+      </select>
+      <button className="pill" onClick={() => setTarget(minutes + 5)} disabled={minutes >= LENGTHS[LENGTHS.length - 1]} aria-label="5 minutes more">+</button>
+    </span>
   );
 }
 

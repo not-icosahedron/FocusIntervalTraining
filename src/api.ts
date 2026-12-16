@@ -60,6 +60,11 @@ export interface Stats {
   starting_minutes: number | null;
 }
 
+/** Every length a block can have, in minutes. Matches valid_target in settings.rs. */
+export const LENGTHS = Array.from({ length: 18 }, (_, i) => (i + 1) * 5);
+
+export const setTarget = (minutes: number) => invoke("set_target", { minutes });
+
 export const act = (action: Action) => invoke("act", { action });
 
 /** Subscribes for the component's lifetime. */

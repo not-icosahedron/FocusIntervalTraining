@@ -198,7 +198,18 @@ body {
   color: var(--ink);
   background: color-mix(in oklab, var(--ink) 11%, transparent);
 }
-.pill:hover {
+.pill:disabled {
+  opacity: 0.35;
+}
+.picker {
+  display: flex;
+  gap: 4px;
+}
+.picker option {
+  color: var(--ink);
+  background: var(--card);
+}
+.pill:hover:enabled {
   background: color-mix(in oklab, var(--ink) 20%, transparent);
 }
 
