@@ -26,6 +26,13 @@ jobs:
       - run: npm run build
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
       - run: npm run tauri build
+      - name: Portable Windows version
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          cd src-tauri/target/release
+          mkdir -p bundle/portable
+          cp focus-interval-trainer.exe "bundle/portable/Focus Interval Trainer_$(node -p "require('../../../package.json').version")_x64-portable.exe"
       - uses: actions/upload-artifact@v7
         with:
           name: installers-${{ matrix.os }}
@@ -33,6 +40,7 @@ jobs:
           path: |
             src-tauri/target/release/bundle/msi/*.msi
             src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/bundle/portable/*.exe
             src-tauri/target/release/bundle/dmg/*.dmg
             src-tauri/target/release/bundle/appimage/*.AppImage
             src-tauri/target/release/bundle/deb/*.deb

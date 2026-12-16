@@ -21,6 +21,7 @@ const actions: [Action, string][] = [
   ["start", "Start / abandon"],
   ["pin", "Always on top"],
   ["dashboard", "Timer / dashboard"],
+  ["deep_focus", "Deep focus"],
   ["cancel", "Cancel safeguard"],
 ];
 

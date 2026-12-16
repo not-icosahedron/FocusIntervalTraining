@@ -5,7 +5,8 @@ import { act, clock, keyLabel, useTauriEvent, type TimerCue, type View } from ".
 import { play } from "./audio";
 import { Icon } from "./icons";
 
-export function Compact({ view }: { view: View }) {
+/** The small floating timer, or with `deep`, the same timer filling the screen. */
+export function Timer({ view, deep }: { view: View; deep: boolean }) {
   const { timer, settings, completed_today } = view;
   const { phase } = timer;
   const running = phase === "focusing" || phase === "safeguard";
@@ -17,23 +18,25 @@ export function Compact({ view }: { view: View }) {
   useTauriEvent<TimerCue>(
     "cue",
     useCallback((cue) => {
+      if (cue === "reset") setRipple((n) => n + 1);
+      if (deep) return; // The small timer's window is still there, hidden, and plays the sounds.
       const s = current.current;
       if (cue === "started") void play(s, ["start", 0]);
       if (cue === "completed") void play(s, ["goal", 0]);
-      if (cue === "reset") {
-        // 0.5 s matches RESTART_DELAY in timer.rs.
-        void play(s, ["consequence", 0], ["restart", 0.5]);
-        setRipple((n) => n + 1);
-      }
-    }, []),
+      // 0.5 s matches RESTART_DELAY in timer.rs.
+      if (cue === "reset") void play(s, ["consequence", 0], ["restart", 0.5]);
+    }, [deep]),
   );
+  const awake = useDeepFocus(deep, phase, running);
 
   return (
     <main
       className="compact"
       data-phase={phase}
+      data-deep={deep || undefined}
+      data-awake={awake || undefined}
       onMouseDown={(e) => {
-        if (e.button === 0 && !(e.target as Element).closest("button")) void getCurrentWindow().startDragging();
+        if (!deep && e.button === 0 && !(e.target as Element).closest("button")) void getCurrentWindow().startDragging();
       }}
     >
       <div className="ambient" aria-hidden />
@@ -53,9 +56,15 @@ export function Compact({ view }: { view: View }) {
         <button className="icon" onClick={() => act("dashboard")} aria-label="Tracking and settings" title="Tracking and settings">
           <Icon name="chart" />
         </button>
-        <button className="icon" onClick={() => act("pin")} aria-pressed={settings.always_on_top} aria-label="Always on top" title="Always on top">
-          <Icon name="pin" />
+        <button className="icon" onClick={() => act("deep_focus")} aria-label={deep ? "Leave deep focus" : "Deep focus, full screen"} title={deep ? "Leave (Esc)" : `Deep focus (${keyLabel(settings.keys.deep_focus)})`}>
+          <Icon name={deep ? "shrink" : "expand"} />
         </button>
+        {!deep && <button className="icon" onClick={() => act("pin")} aria-pressed={settings.always_on_top} aria-label="Always on top" title="Always on top">
+          <Icon name="pin" />
+        </button>}
+        {!deep && <button className="icon close" onClick={() => getCurrentWindow().close()} aria-label="Quit" title={running ? "Quit and abandon this block" : "Quit"}>
+          <Icon name="close" />
+        </button>}
       </nav>
 
       <div className="digits" role="timer">
@@ -87,4 +96,43 @@ export function Compact({ view }: { view: View }) {
       </footer>
     </main>
   );
+}
+
+/** Full-screen behavior. Returns whether the mouse moved recently, to show the controls. */
+function useDeepFocus(deep: boolean, phase: View["timer"]["phase"], running: boolean) {
+  const [awake, setAwake] = useState(false);
+
+  useEffect(() => {
+    if (!deep) return;
+    let timeout: number | undefined;
+    const wake = () => {
+      setAwake(true);
+      clearTimeout(timeout);
+      timeout = window.setTimeout(() => setAwake(false), 2500);
+    };
+    window.addEventListener("mousemove", wake);
+    return () => {
+      clearTimeout(timeout);
+      window.removeEventListener("mousemove", wake);
+    };
+  }, [deep]);
+
+  useEffect(() => {
+    // During the safeguard countdown Esc means cancel, not leave.
+    if (!deep || phase === "safeguard") return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.repeat) void act("deep_focus");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [deep, phase]);
+
+  useEffect(() => {
+    // Keep the display from turning off over a block nobody is touching the mouse for.
+    if (!deep || !running) return;
+    const lock = navigator.wakeLock?.request("screen").catch(() => undefined);
+    return () => void lock?.then((l) => l?.release());
+  }, [deep, running]);
+
+  return awake;
 }

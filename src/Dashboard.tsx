@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useCallback, useEffect, useState } from "react";
 import { useTauriEvent, type Stats, type View } from "./api";
 import { Progression } from "./Progression";
@@ -7,6 +8,13 @@ import { Tracking } from "./Tracking";
 
 const pages = ["Tracking", "Progression", "Settings"] as const;
 
+async function toggle() {
+  const w = getCurrentWindow();
+  if (document.hasFocus()) return w.close();
+  await w.unminimize();
+  await w.setFocus();
+}
+
 export function Dashboard({ view }: { view: View }) {
   const [page, setPage] = useState<(typeof pages)[number]>("Tracking");
   const [stats, setStats] = useState<Stats | null>(null);
@@ -14,6 +22,7 @@ export function Dashboard({ view }: { view: View }) {
 
   const load = useCallback(() => void invoke<Stats>("stats").then(setStats, (e) => setError(String(e))), []);
   useTauriEvent("cue", load);
+  useTauriEvent("toggle-dashboard", toggle);
   useEffect(() => {
     load();
     window.addEventListener("focus", load); // catches midnight

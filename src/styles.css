@@ -137,8 +137,9 @@ body {
   opacity: 0;
   transition: opacity 0.25s;
 }
-.compact:hover .controls,
-.controls:focus-within {
+.compact:not([data-deep]):hover .controls,
+[data-awake] .controls,
+.controls:has(:focus-visible) {
   opacity: 1;
 }
 @media (hover: none) {
@@ -155,6 +156,10 @@ body {
 .icon:hover:enabled {
   color: var(--ink);
   background: color-mix(in oklab, var(--ink) 10%, transparent);
+}
+.icon.close:hover {
+  color: var(--bg);
+  background: var(--danger);
 }
 .icon:disabled {
   opacity: 0.35;
@@ -231,6 +236,47 @@ body {
 @keyframes breathe {
   from { opacity: 0.35; }
   to { opacity: 1; }
+}
+
+/* Deep focus: the same timer, full screen */
+.compact[data-deep] {
+  grid-template-rows: 72px 1fr 120px;
+}
+.compact[data-deep]:not([data-awake]) {
+  cursor: none;
+}
+[data-deep] .digits {
+  font-size: min(19vw, 40vh);
+}
+[data-deep] .controls {
+  gap: 8px;
+  padding: 16px 20px 0;
+}
+[data-deep] .icon {
+  width: 44px;
+  height: 44px;
+}
+[data-deep] .icon svg {
+  width: 22px;
+  height: 22px;
+}
+[data-deep] .status {
+  gap: 16px;
+  padding-bottom: 56px;
+  font-size: clamp(16px, 2.2vh, 32px);
+}
+[data-deep] .dots {
+  gap: 8px;
+}
+[data-deep] .dots i {
+  width: 9px;
+  height: 9px;
+}
+[data-deep] .pill {
+  padding: 6px 20px;
+}
+[data-deep] .drain {
+  height: 8px;
 }
 
 /* The drain bar carries information, so it keeps moving. */

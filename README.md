@@ -25,15 +25,23 @@ Screenshots show sample data.
 
 ### A timer that stays out of the way
 
-<img src="docs/controls.png" width="390" align="right" alt="The timer with its controls showing: start, restart, dashboard and pin">
+<img src="docs/controls.png" width="390" align="right" alt="The timer with its controls showing: start, restart, dashboard, deep focus, pin and close">
 
 - Frameless, 260 × 150 and resizable, on top of your other windows unless you unpin it.
 - Controls appear only when you point at it. Drag it from anywhere.
 - One dot for each block completed today.
-- Remembers its size and position, and hides to the tray.
+- Remembers its size and position. Hide it from the tray, or quit with the cross.
 - Measures time from a monotonic clock, so a busy computer can't make it drift.
 
 <br clear="both">
+
+### Deep focus
+
+<img src="docs/deep-focus.png" width="640" alt="Deep focus: the countdown alone, filling the whole screen">
+
+- `F11` or the corners button fills the screen with nothing but the timer. `Esc` takes you back.
+- The controls and the mouse pointer disappear until you move the mouse.
+- The display stays on while a block is running.
 
 ### Slips have a consequence
 
@@ -99,14 +107,15 @@ All of them can be changed in Settings, which refuses duplicates and can restore
 | Start / abandon | `Ctrl+Shift+S` | yes, can be turned off |
 | Always on top | `Ctrl+Shift+P` | off, can be turned on |
 | Timer / dashboard | `Ctrl+Shift+D` | off, can be turned on |
+| Deep focus, full screen | `F11` | off, can be turned on |
 | Cancel safeguard | `Esc`, or press restart again | during the countdown only |
 
 A system-wide hotkey is taken away from every other app: with the defaults, browsers
 lose `Ctrl+Shift+R` (hard reload) and many apps lose `Ctrl+Shift+S` (Save As)
 while this is running.
 
-Closing the timer hides it. Show it again, or quit, from the tray icon. Quitting
-during a block counts as abandoning it.
+Closing the timer quits the app, and quitting during a block counts as abandoning it.
+To keep it running out of sight, use *Show / Hide Timer* in the tray menu.
 
 ## Install
 
@@ -114,11 +123,16 @@ There is no published release yet. Open the latest successful
 [build](https://github.com/not-icosahedron/FocusIntervalTraining/actions/workflows/build.yml),
 sign in to GitHub, and download the installers for your system under *Artifacts*:
 
-| System | Files |
-| --- | --- |
-| Windows (x64) | `.exe` or `.msi` |
-| macOS (Apple Silicon) | `.dmg` |
-| Linux (x64) | `.AppImage` or `.deb` |
+| System | Installer | Portable, no installation |
+| --- | --- | --- |
+| Windows (x64) | `-setup.exe` or `.msi` | `-portable.exe` |
+| macOS (Apple Silicon) | `.dmg` | |
+| Linux (x64) | `.deb` | `.AppImage` |
+
+The portable versions are a single file you can run from anywhere, such as a USB stick.
+History and settings still live in your user folder on each computer, shared with the
+installed version, so they don't travel with the file. On Windows it needs the WebView2
+runtime, which Windows 11 includes.
 
 They are not code-signed, so Windows and macOS will warn on first launch. The app has been
 used on Windows only so far; the macOS and Linux versions build and pass the tests, but
@@ -129,8 +143,8 @@ have not been tried by hand.
 - **macOS:** the hotkeys use an API that needs no Accessibility or Input Monitoring permission.
 - **Linux, X11:** hotkeys work directly.
 - **Linux, Wayland:** apps can't register system-wide hotkeys. In your desktop's keyboard
-  settings, bind keys to `focus-interval-trainer --restart`, `--start`, `--cancel`, `--pin`
-  or `--dashboard`, which control the running app. Always on top is also up to the compositor.
+  settings, bind keys to `focus-interval-trainer --restart`, `--start`, `--cancel`, `--pin`,
+  `--dashboard` or `--deep-focus`, which control the running app. Always on top is also up to the compositor.
 - **Sleep:** if the computer sleeps during a block, the countdown keeps going on Windows and
   stops on macOS and Linux.
 
@@ -157,7 +171,7 @@ builds all three.
 | `src-tauri/src/db.rs` | History, statistics, streaks, badges, export |
 | `src-tauri/src/settings.rs` | Preferences and hotkey validation |
 | `src-tauri/src/lib.rs` | Hotkeys, tray, windows, commands |
-| `src/` | The two windows (`Compact.tsx`, `Dashboard.tsx`) and the synthesized sounds |
+| `src/` | The windows (`Timer.tsx`, also used for deep focus, and `Dashboard.tsx`) and the synthesized sounds |
 
 History (`focus.db`) and preferences (`settings.json`) are in the app data folder:
 `%APPDATA%`, `~/Library/Application Support`, or `~/.local/share` and `~/.config`,

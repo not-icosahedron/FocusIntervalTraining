@@ -15,6 +15,7 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
+use tauri::window::Color;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
@@ -142,7 +143,8 @@ fn run_action(app: &AppHandle, action: Action) {
             pin(app, on);
             publish(app);
         }
-        Action::Dashboard => toggle_dashboard(app),
+        Action::Dashboard => toggle_window(app, "dashboard"),
+        Action::DeepFocus => toggle_window(app, "focus"),
     }
 }
 
@@ -152,27 +154,44 @@ fn pin(app: &AppHandle, on: bool) {
     }
 }
 
+/// Deep focus stands in for the small timer while it is open.
 fn show_main(app: &AppHandle) {
-    if let Some(w) = app.get_webview_window("main") {
+    if let Some(w) = app.get_webview_window("focus").or_else(|| app.get_webview_window("main")) {
         let _ = w.show();
         let _ = w.unminimize();
         let _ = w.set_focus();
     }
 }
 
-fn toggle_dashboard(app: &AppHandle) {
-    if let Some(w) = app.get_webview_window("dashboard") {
-        let _ = if w.is_focused().unwrap_or(false) { w.close() } else { w.unminimize().and_then(|_| w.set_focus()) };
+/// Opens the window if it is closed. Otherwise deep focus closes, and the dashboard
+/// closes if it has focus or comes forward if not.
+fn toggle_window(app: &AppHandle, label: &'static str) {
+    if let Some(w) = app.get_webview_window(label) {
+        // The dashboard decides for itself: is_focused() is false here while the page has the keyboard.
+        let _ = if label == "focus" { w.close() } else { w.emit("toggle-dashboard", ()) };
         return;
     }
     // Building a window from an event handler deadlocks on Windows.
     let app = app.clone();
     std::thread::spawn(move || {
-        let _ = WebviewWindowBuilder::new(&app, "dashboard", WebviewUrl::default())
-            .title("Focus Interval Trainer")
-            .inner_size(820.0, 720.0)
-            .min_inner_size(520.0, 420.0)
-            .build();
+        let mut window = WebviewWindowBuilder::new(&app, label, WebviewUrl::default()).title("Focus Interval Trainer");
+        let main = app.get_webview_window("main");
+        if label == "dashboard" {
+            window = window.inner_size(820.0, 720.0).min_inner_size(520.0, 420.0);
+        } else {
+            // Full screen on the monitor the timer is on, and dark from the first frame.
+            let at = main.as_ref().and_then(|w| Some(w.outer_position().ok()?.to_logical::<f64>(w.scale_factor().ok()?)));
+            if let Some(at) = at {
+                window = window.position(at.x, at.y);
+            }
+            window = window.decorations(false).fullscreen(true).background_color(Color(27, 34, 41, 255));
+        }
+        let Ok(window) = window.build() else { return };
+        if let (Some(main), "focus") = (main, label) {
+            let _ = main.hide();
+        }
+        // A new window's page has no keyboard focus on Windows, so Esc and the hotkeys would miss it.
+        let _ = window.as_ref().set_focus();
     });
 }
 
@@ -260,7 +279,8 @@ fn init_hotkeys(app: &AppHandle) {
 /// A second launch lands here: `--restart` and friends drive the running app
 /// (for compositor key bindings), anything else brings it to the front.
 fn second_launch(app: &AppHandle, args: &[String]) {
-    let actions: Vec<Action> = args.iter().filter_map(|a| serde_json::from_value(a.strip_prefix("--")?.into()).ok()).collect();
+    let actions: Vec<Action> =
+        args.iter().filter_map(|a| serde_json::from_value(a.strip_prefix("--")?.replace('-', "_").into()).ok()).collect();
     let app2 = app.clone();
     let _ = app.run_on_main_thread(move || {
         if actions.is_empty() {
@@ -396,7 +416,12 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
 pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _| second_launch(app, &args)))
-        .plugin(tauri_plugin_window_state::Builder::new().with_state_flags(StateFlags::SIZE | StateFlags::POSITION).build())
+        .plugin(
+            tauri_plugin_window_state::Builder::new()
+                .with_state_flags(StateFlags::SIZE | StateFlags::POSITION)
+                .with_denylist(&["focus"])
+                .build(),
+        )
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let config_dir = app.path().app_config_dir()?;
@@ -436,9 +461,11 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| match event {
-            WindowEvent::CloseRequested { api, .. } if window.label() == "main" => {
-                api.prevent_close();
-                let _ = window.hide();
+            WindowEvent::CloseRequested { .. } if window.label() == "main" => window.app_handle().exit(0),
+            WindowEvent::CloseRequested { .. } if window.label() == "focus" => {
+                if let Some(main) = window.app_handle().get_webview_window("main") {
+                    let _ = main.show();
+                }
             }
             // Closed in the middle of recording a key binding.
             WindowEvent::Destroyed if window.label() == "dashboard" => {

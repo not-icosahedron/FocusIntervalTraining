@@ -11,11 +11,13 @@ pub enum Action {
     Start,
     Pin,
     Dashboard,
+    DeepFocus,
     Cancel,
 }
 
 impl Action {
-    pub const ALL: [Action; 5] = [Action::Restart, Action::Start, Action::Pin, Action::Dashboard, Action::Cancel];
+    pub const ALL: [Action; 6] =
+        [Action::Restart, Action::Start, Action::Pin, Action::Dashboard, Action::DeepFocus, Action::Cancel];
 
     fn label(self) -> &'static str {
         match self {
@@ -23,6 +25,7 @@ impl Action {
             Action::Start => "Start / abandon",
             Action::Pin => "Always on top",
             Action::Dashboard => "Timer / dashboard",
+            Action::DeepFocus => "Deep focus",
             Action::Cancel => "Cancel safeguard",
         }
     }
@@ -89,6 +92,7 @@ pub fn default_keys() -> BTreeMap<Action, String> {
         (Action::Start, format!("{mods}+KeyS")),
         (Action::Pin, format!("{mods}+KeyP")),
         (Action::Dashboard, format!("{mods}+KeyD")),
+        (Action::DeepFocus, "F11".into()),
         (Action::Cancel, "Escape".into()),
     ])
 }
@@ -139,7 +143,17 @@ impl Settings {
         let Ok(text) = fs::read_to_string(path) else {
             return Settings::default();
         };
-        match serde_json::from_str::<Settings>(&text) {
+        let parsed = serde_json::from_str::<Settings>(&text).map(|mut s| {
+            // Files from before deep focus existed have no key for it.
+            if !s.keys.contains_key(&Action::DeepFocus) {
+                s.keys.insert(Action::DeepFocus, "F11".into());
+                if s.shortcuts().is_err() {
+                    s.keys.insert(Action::DeepFocus, "Ctrl+Alt+Shift+F11".into());
+                }
+            }
+            s
+        });
+        match parsed {
             Ok(s) if s.validate().is_ok() => s,
             _ => {
                 let _ = fs::rename(path, path.with_extension("json.bad"));
@@ -175,6 +189,15 @@ mod tests {
         s.save(&path).unwrap();
         s.save(&path).unwrap(); // replaces an existing file
         assert_eq!(Settings::load(&path), s);
+
+        // A file from an older version keeps its bindings, even one on the new default.
+        let mut old = s.clone();
+        old.keys.insert(Action::Pin, "F11".into());
+        old.keys.remove(&Action::DeepFocus);
+        old.save(&path).unwrap();
+        let loaded = Settings::load(&path);
+        assert_eq!((loaded.target_minutes, loaded.keys[&Action::Pin].as_str()), (45, "F11"));
+        assert_eq!(loaded.keys[&Action::DeepFocus], "Ctrl+Alt+Shift+F11");
 
         fs::write(&path, "{ nope").unwrap();
         assert_eq!(Settings::load(&path), Settings::default());

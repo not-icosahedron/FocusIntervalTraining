@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
 
 // These mirror the serde types in src-tauri/src.
-export type Action = "restart" | "start" | "pin" | "dashboard" | "cancel";
+export type Action = "restart" | "start" | "pin" | "dashboard" | "deep_focus" | "cancel";
 export type CueName = "start" | "consequence" | "restart" | "goal";
 export type TimerCue = "started" | "reset" | "completed" | "abandoned";
 
