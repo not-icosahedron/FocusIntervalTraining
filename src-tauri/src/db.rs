@@ -97,7 +97,7 @@ impl Db {
     }
 
     pub fn log(&self, event: Event) -> Result<()> {
-        let (target, elapsed, status, resets) = match event {
+        let (target, elapsed, status, resets, ago) = match event {
             Event::Started => return Ok(()),
             Event::Reset { target, elapsed } => {
                 self.0.execute(
@@ -106,17 +106,16 @@ impl Db {
                 )?;
                 return Ok(());
             }
-            Event::Completed { target, resets } => (target, target * 60, "completed", resets),
-            Event::Abandoned { target, elapsed, resets } => (target, elapsed, "abandoned", resets),
+            Event::Completed { target, resets, ago } => (target, target * 60, "completed", resets, ago),
+            Event::Abandoned { target, elapsed, resets } => (target, elapsed, "abandoned", resets, 0),
         };
         // started_at is the start of the final unbroken stretch, so it always
         // agrees with elapsed_seconds.
         self.0.execute(
-            &format!(
-                "INSERT INTO sessions (started_at, ended_at, target_minutes, elapsed_seconds, status, resets_before_completion)
-                 VALUES (strftime('%Y-%m-%dT%H:%M:%fZ','now', '-' || ?2 || ' seconds'), {NOW}, ?1, ?2, ?3, ?4)"
-            ),
-            params![target, elapsed, status, resets],
+            "INSERT INTO sessions (started_at, ended_at, target_minutes, elapsed_seconds, status, resets_before_completion)
+                 VALUES (strftime('%Y-%m-%dT%H:%M:%fZ','now', '-' || (?2 + ?5) || ' seconds'),
+                         strftime('%Y-%m-%dT%H:%M:%fZ','now', '-' || ?5 || ' seconds'), ?1, ?2, ?3, ?4)",
+            params![target, elapsed, status, resets, ago],
         )?;
         Ok(())
     }
@@ -301,7 +300,7 @@ mod tests {
         let db = db();
         db.log(Event::Started).unwrap();
         db.log(Event::Reset { target: 20, elapsed: 90 }).unwrap();
-        db.log(Event::Completed { target: 20, resets: 1 }).unwrap();
+        db.log(Event::Completed { target: 20, resets: 1, ago: 0 }).unwrap();
         db.log(Event::Abandoned { target: 20, elapsed: 300, resets: 0 }).unwrap();
         let s = db.stats().unwrap();
         assert_eq!(s.days.len(), 30);
@@ -312,6 +311,14 @@ mod tests {
         assert_eq!(db.completed_today().unwrap(), 1);
         assert_eq!(s.log.len(), 3);
         assert!(earned(&s).is_empty());
+    }
+
+    #[test]
+    fn a_completion_noticed_late_is_logged_when_it_happened() {
+        let db = db();
+        db.log(Event::Completed { target: 20, resets: 0, ago: 3 * 86400 }).unwrap();
+        let days = db.stats().unwrap().days;
+        assert_eq!((days[29].completed, days[26].completed), (0, 1));
     }
 
     #[test]
@@ -330,7 +337,7 @@ mod tests {
             ["First Unbroken Block", "Zero-Reset Day", "7-Day Rhythm", "14-Day Adaptation", "60-Minute Deep Dive"]
         );
 
-        db.log(Event::Completed { target: 90, resets: 2 }).unwrap();
+        db.log(Event::Completed { target: 90, resets: 2, ago: 0 }).unwrap();
         let s = db.stats().unwrap();
         assert_eq!((s.day_streak, s.clean_streak, s.best_clean_streak), (15, 0, 15));
         assert!(earned(&s).contains(&"90-Minute Summit"));
@@ -348,7 +355,7 @@ mod tests {
     #[test]
     fn exports_every_row() {
         let db = db();
-        db.log(Event::Completed { target: 20, resets: 1 }).unwrap();
+        db.log(Event::Completed { target: 20, resets: 1, ago: 0 }).unwrap();
         db.log(Event::Reset { target: 20, elapsed: 90 }).unwrap();
         db.log_progression(20, 25).unwrap();
         let csv = db.export_csv().unwrap();

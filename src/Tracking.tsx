@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useState } from "react";
-import { clock, type Day, type Stats } from "./api";
+import { clock, isPhone, type Day, type Stats } from "./api";
 
 const CAP = 240;
 const minutes = (d: Day) => Math.round(d.focus_seconds / 60);
@@ -74,7 +74,7 @@ function FocusChart({ days }: { days: Day[] }) {
   return (
     <section className="card">
       <h2>Focus minutes, last 14 days</h2>
-      <p className="mb-3 min-h-5 text-dim">{hover ? summary(hover) : "Point at a day for details."}</p>
+      <p className="mb-3 min-h-5 text-dim">{hover ? summary(hover) : `${isPhone ? "Tap" : "Point at"} a day for details.`}</p>
       <div className="grid grid-cols-[auto_1fr] gap-x-3 text-[12px] text-dim">
         <div className="flex h-40 flex-col justify-between text-right tabular-nums">
           {[top, top / 2, 0].map((t) => (

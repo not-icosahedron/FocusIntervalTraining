@@ -114,6 +114,9 @@ export function comboOf(e: KeyboardEvent): string | null {
   return [...mods.filter(Boolean), e.code].join("+");
 }
 
+/** The phone app: one window, no hotkeys, touch instead of hover. */
+export const isPhone = navigator.userAgent.includes("Android");
+
 const isMac = navigator.userAgent.includes("Mac");
 
 export function keyLabel(combo: string): string {

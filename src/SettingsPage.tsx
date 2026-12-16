@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
-import { comboOf, keyLabel, type Action, type CueName, type Settings, type View } from "./api";
+import { comboOf, isPhone, keyLabel, type Action, type CueName, type Settings, type View } from "./api";
 import { play } from "./audio";
 
 const themes = [
@@ -79,7 +79,7 @@ export function SettingsPage({ view }: { view: View }) {
         </label>
       </section>
 
-      <section className="card">
+      {!isPhone && <section className="card">
         <h2>Hotkeys</h2>
         {hotkeys.unavailable && <p className="mb-2 text-gold">{hotkeys.unavailable}</p>}
         {actions.map(([action, label]) => (
@@ -111,7 +111,7 @@ export function SettingsPage({ view }: { view: View }) {
           </div>
         ))}
         <button className="btn mt-3" onClick={() => run("reset_keys")}>Reset to defaults</button>
-      </section>
+      </section>}
 
       <section className="card">
         <h2>Sound</h2>
@@ -125,6 +125,7 @@ export function SettingsPage({ view }: { view: View }) {
             value={volume}
             onChange={(e) => setVolume(Number(e.target.value))}
             onPointerUp={() => save({ volume })}
+            onTouchEnd={() => save({ volume })}
             onKeyUp={() => save({ volume })}
           />
         </label>
@@ -157,10 +158,10 @@ export function SettingsPage({ view }: { view: View }) {
           Still background
           <input type="checkbox" className="size-4" checked={settings.low_motion} onChange={(e) => save({ low_motion: e.target.checked })} />
         </label>
-        <label className="row">
+        {!isPhone && <label className="row">
           Keep the timer on top of other windows
           <input type="checkbox" className="size-4" checked={settings.always_on_top} onChange={(e) => save({ always_on_top: e.target.checked })} />
-        </label>
+        </label>}
       </section>
     </>
   );

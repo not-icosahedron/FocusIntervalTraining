@@ -1,6 +1,6 @@
 //! The strict timer state machine. Pure: callers pass `now` from a monotonic
 //! clock, so nothing here can drift and every rule is testable without waiting.
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
 /// Gap between the consequence sound and the restart chime. The fresh interval
@@ -20,9 +20,21 @@ pub enum Phase {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Event {
     Started,
-    Reset { target: u32, elapsed: u32 },
-    Completed { target: u32, resets: u32 },
-    Abandoned { target: u32, elapsed: u32, resets: u32 },
+    Reset {
+        target: u32,
+        elapsed: u32,
+    },
+    /// `ago` is how late this was noticed, in seconds: the computer slept, or the phone froze the app.
+    Completed {
+        target: u32,
+        resets: u32,
+        ago: u32,
+    },
+    Abandoned {
+        target: u32,
+        elapsed: u32,
+        resets: u32,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -34,7 +46,7 @@ pub struct Snapshot {
     pub resets: u32,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 enum State {
     Idle,
     /// `pending` is the open safeguard window: (pressed at, commits at).
@@ -50,6 +62,7 @@ enum State {
     },
 }
 
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Timer(State);
 
 impl Timer {
@@ -63,6 +76,15 @@ impl Timer {
 
     pub fn in_safeguard(&self) -> bool {
         matches!(self.0, State::Running { pending: Some(_), .. })
+    }
+
+    /// When the running block will be complete, if nothing interrupts it.
+    #[cfg(any(mobile, test))]
+    pub fn ends_at(&self) -> Option<Duration> {
+        match self.0 {
+            State::Running { target, start, .. } => Some(start + minutes(target)),
+            _ => None,
+        }
     }
 
     /// Starts from idle or completed; abandons a running block.
@@ -113,10 +135,11 @@ impl Timer {
         match self.0 {
             // A pending slip outranks completion: a block that runs out during the
             // safeguard window only counts if the user cancels the reset.
-            State::Running { pending: Some((pressed, commit)), .. } if now >= commit => self.commit_reset(pressed, now),
+            State::Running { pending: Some((pressed, commit)), .. } if now >= commit => self.commit_reset(pressed, commit),
             State::Running { target, start, resets, pending: None } if now.saturating_sub(start) >= minutes(target) => {
                 self.0 = State::Completed { target, resets };
-                Some(Event::Completed { target, resets })
+                let ago = (now - start - minutes(target)).as_secs() as u32;
+                Some(Event::Completed { target, resets, ago })
             }
             _ => None,
         }
@@ -198,7 +221,7 @@ mod tests {
             assert_eq!(t.tick(at(ms)), None);
         }
         assert_eq!(t.snapshot(at(5_399_500), 5).remaining_secs, 1);
-        assert_eq!(t.tick(at(5_400_000)), Some(Event::Completed { target: 90, resets: 0 }));
+        assert_eq!(t.tick(at(5_400_000)), Some(Event::Completed { target: 90, resets: 0, ago: 0 }));
         assert_eq!(t.snapshot(at(5_401_000), 5).phase, Phase::Completed);
     }
 
@@ -226,7 +249,7 @@ mod tests {
         assert_eq!(t.tick(at(65_000)), Some(Event::Reset { target: 20, elapsed: 60 }));
         assert_eq!(t.snapshot(at(65_500), 5).remaining_secs, 1200);
         assert_eq!(t.tick(at(65_500 + 1_199_900)), None);
-        assert_eq!(t.tick(at(65_500 + 1_200_000)), Some(Event::Completed { target: 20, resets: 1 }));
+        assert_eq!(t.tick(at(65_500 + 1_200_000)), Some(Event::Completed { target: 20, resets: 1, ago: 0 }));
     }
 
     #[test]
@@ -243,11 +266,34 @@ mod tests {
         t.restart(at(298_000), GUARD);
         assert_eq!(t.tick(at(301_000)), None);
         t.cancel_safeguard();
-        assert_eq!(t.tick(at(301_100)), Some(Event::Completed { target: 5, resets: 0 }));
+        assert_eq!(t.tick(at(301_100)), Some(Event::Completed { target: 5, resets: 0, ago: 1 }));
 
         let mut t = started(5);
         t.restart(at(298_000), GUARD);
         assert_eq!(t.tick(at(303_000)), Some(Event::Reset { target: 5, elapsed: 298 }));
+    }
+
+    #[test]
+    fn events_missed_while_frozen_count_from_when_they_happened() {
+        let mut t = started(5);
+        assert_eq!(t.ends_at(), Some(at(300_000)));
+        assert_eq!(t.tick(at(420_000)), Some(Event::Completed { target: 5, resets: 0, ago: 120 }));
+        assert_eq!(t.ends_at(), None);
+
+        // Slipped, then frozen past both the reset and the end of the fresh block.
+        let mut t = started(5);
+        t.restart(at(60_000), GUARD);
+        assert_eq!(t.tick(at(400_000)), Some(Event::Reset { target: 5, elapsed: 60 }));
+        assert_eq!(t.tick(at(400_000)), Some(Event::Completed { target: 5, resets: 1, ago: 34 }));
+    }
+
+    #[test]
+    fn a_saved_block_continues_where_it_was() {
+        let mut t = started(5);
+        t.restart(at(10_000), None);
+        let mut t: Timer = serde_json::from_str(&serde_json::to_string(&t).unwrap()).unwrap();
+        assert_eq!(t.snapshot(at(20_500), 25).remaining_secs, 290);
+        assert_eq!(t.tick(at(310_500)), Some(Event::Completed { target: 5, resets: 1, ago: 0 }));
     }
 
     #[test]

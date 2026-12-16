@@ -14,8 +14,8 @@ Based on Cal Newport's focus interval training. Pick a length and work on one th
 If you drift off, press the restart hotkey and the block starts again from zero.
 **There is no pause.** When a length feels comfortable, add five minutes, up to 90.
 
-For Windows, macOS and Linux. It works offline, makes no network requests and keeps
-your history on your computer.
+For Windows, macOS, Linux and Android. It works offline, makes no network requests and keeps
+your history on your device.
 
 [Features](#features) · [Hotkeys](#hotkeys) · [Install](#install) · [Platform notes](#platform-notes) · [Develop](#develop)
 
@@ -83,6 +83,16 @@ can last 1 to 15 seconds, or be turned off so that resets are instant.
 - Streaks for days in a row and for blocks with no resets.
 - Six milestones, from *First Unbroken Block* to *90-Minute Summit*.
 
+### On your phone
+
+| Choose | Focus | Slip |
+| --- | --- | --- |
+| <img src="docs/phone-idle.png" width="250" alt="Android app before a block, with the length picker and a Start button"> | <img src="docs/phone-focus.png" width="250" alt="A running block with a large button: I got distracted"> | <img src="docs/phone-safeguard.png" width="250" alt="The safeguard countdown with a button to keep going"> |
+
+- Phones have no global hotkeys, so restarting is one large button.
+- Lock the phone or switch apps and the block keeps counting. A notification tells you when it ends.
+- Same rules, tracking, progression, sounds and themes. History is separate from your computer's.
+
 ### Themes and settings
 
 | Deep Slate | Forest Mist | Twilight Ink |
@@ -129,6 +139,7 @@ sign in to GitHub, and download the installers for your system under *Artifacts*
 | Windows (x64) | `-setup.exe` or `.msi` | `-portable.exe` |
 | macOS (Apple Silicon) | `.dmg` | |
 | Linux (x64) | `.deb` | `.AppImage` |
+| Android 8 or later | `.apk` | |
 
 The portable versions are a single file you can run from anywhere, such as a USB stick.
 History and settings still live in your user folder on each computer, shared with the
@@ -137,7 +148,10 @@ runtime, which Windows 11 includes.
 
 They are not code-signed, so Windows and macOS will warn on first launch. The app has been
 used on Windows only so far; the macOS and Linux versions build and pass the tests, but
-have not been tried by hand.
+have not been tried by hand, and the Android app has not been run on a phone yet.
+
+Quit the running app before opening a newer version. Only one copy runs at a time, so
+otherwise the old one comes to the front.
 
 ## Platform notes
 
@@ -146,6 +160,10 @@ have not been tried by hand.
 - **Linux, Wayland:** apps can't register system-wide hotkeys. In your desktop's keyboard
   settings, bind keys to `focus-interval-trainer --restart`, `--start`, `--cancel`, `--pin`,
   `--dashboard` or `--deep-focus`, which control the running app. Always on top is also up to the compositor.
+- **Android:** allow notifications when asked, or the end of a block passes silently while the
+  app is in the background. Restarting the phone ends the block. The APK is signed with a
+  temporary key, so a newer one may ask you to uninstall first, which deletes your history:
+  export it before.
 - **Sleep:** if the computer sleeps during a block, the countdown keeps going on Windows and
   stops on macOS and Linux.
 
@@ -161,6 +179,7 @@ npm install
 npm run tauri dev      # run
 npm test               # Rust tests (run `npm run build` once first)
 npm run tauri build    # installers, in src-tauri/target/release/bundle
+npm run tauri android build -- --apk --target aarch64   # needs the Android SDK and NDK
 ```
 
 Installers can only be built on their own system, so `.github/workflows/build.yml`
@@ -171,8 +190,11 @@ builds all three.
 | `src-tauri/src/timer.rs` | The state machine. Pure, takes the time as an argument |
 | `src-tauri/src/db.rs` | History, statistics, streaks, badges, export |
 | `src-tauri/src/settings.rs` | Preferences and hotkey validation |
-| `src-tauri/src/lib.rs` | Hotkeys, tray, windows, commands |
-| `src/` | The windows (`Timer.tsx`, also used for deep focus, and `Dashboard.tsx`) and the synthesized sounds |
+| `src-tauri/src/lib.rs` | What all platforms share: transitions, commands, startup |
+| `src-tauri/src/desktop.rs` | Hotkeys, tray, windows |
+| `src-tauri/src/mobile.rs` | Surviving in the background, the end-of-block alarm |
+| `src-tauri/gen/android/` | The Android Studio project |
+| `src/` | The pages (`Timer.tsx`, also used for deep focus, `Dashboard.tsx`, and `Phone.tsx` around both) and the synthesized sounds |
 
 History (`focus.db`) and preferences (`settings.json`) are in the app data folder:
 `%APPDATA%`, `~/Library/Application Support`, or `~/.local/share` and `~/.config`,

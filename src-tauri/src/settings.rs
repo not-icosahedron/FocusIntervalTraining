@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::{fs, io};
+#[cfg(desktop)]
 use tauri_plugin_global_shortcut::{Code, Shortcut};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -15,6 +16,7 @@ pub enum Action {
     Cancel,
 }
 
+#[cfg(desktop)]
 impl Action {
     pub const ALL: [Action; 6] =
         [Action::Restart, Action::Start, Action::Pin, Action::Dashboard, Action::DeepFocus, Action::Cancel];
@@ -116,9 +118,12 @@ impl Settings {
         if !(0.0..=1.0).contains(&self.volume) {
             return Err("Volume must be between 0 and 1.".into());
         }
-        self.shortcuts().map(|_| ())
+        #[cfg(desktop)]
+        self.shortcuts()?;
+        Ok(())
     }
 
+    #[cfg(desktop)]
     /// Every binding, parsed. Fails on a missing, unusable or duplicate one.
     pub fn shortcuts(&self) -> Result<BTreeMap<Action, Shortcut>, String> {
         let mut out: BTreeMap<Action, Shortcut> = BTreeMap::new();
@@ -143,7 +148,9 @@ impl Settings {
         let Ok(text) = fs::read_to_string(path) else {
             return Settings::default();
         };
-        let parsed = serde_json::from_str::<Settings>(&text).map(|mut s| {
+        let parsed = serde_json::from_str::<Settings>(&text);
+        #[cfg(desktop)]
+        let parsed = parsed.map(|mut s| {
             // Files from before deep focus existed have no key for it.
             if !s.keys.contains_key(&Action::DeepFocus) {
                 s.keys.insert(Action::DeepFocus, "F11".into());
@@ -169,6 +176,7 @@ impl Settings {
     }
 }
 
+#[cfg(desktop)]
 fn is_function_key(code: Code) -> bool {
     code.to_string().strip_prefix('F').is_some_and(|n| n.parse::<u8>().is_ok())
 }

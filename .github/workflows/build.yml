@@ -6,6 +6,26 @@ on:
 permissions:
   contents: read
 jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: rustup target add aarch64-linux-android armv7-linux-androideabi
+      - run: npm ci
+      - name: Build APK
+        run: |
+          export NDK_HOME="$ANDROID_NDK_LATEST_HOME" JAVA_HOME="$JAVA_HOME_17_X64"
+          npm run tauri android build -- --apk --target aarch64 --target armv7
+          cp src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk "Focus-Interval-Trainer_$(node -p "require('./package.json').version").apk"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android-apk
+          if-no-files-found: error
+          path: "*.apk"
   build:
     strategy:
       fail-fast: false

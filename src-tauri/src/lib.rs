@@ -1,4 +1,5 @@
-//! Wires the pure timer to the desktop: hotkeys, tray, windows, storage.
+//! Wires the pure timer to storage, the page and the platform (`desktop.rs` or
+//! `mobile.rs`, which offer the same functions).
 //!
 //! Everything that touches `Core` and the hotkey registry runs on the main
 //! thread. The mutex is never held across a Tauri call that may need that thread.
@@ -6,20 +7,24 @@ mod db;
 mod settings;
 mod timer;
 
+#[cfg(desktop)]
+#[path = "desktop.rs"]
+mod platform;
+#[cfg(mobile)]
+#[path = "mobile.rs"]
+mod platform;
+
 use db::{Db, Stats};
 use serde::Serialize;
 use settings::{Action, Settings};
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::Write;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
-use std::time::{Duration, Instant};
-use tauri::menu::{Menu, MenuItem};
-use tauri::tray::TrayIconBuilder;
-use tauri::window::Color;
-use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use std::time::Duration;
+use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
-use tauri_plugin_window_state::StateFlags;
+use tauri_plugin_fs::{FsExt, OpenOptions};
 use timer::{Event, Snapshot, Timer};
 
 #[derive(Clone, Default, PartialEq, Serialize)]
@@ -43,7 +48,6 @@ struct View {
 }
 
 struct Core {
-    clock: Instant,
     timer: Timer,
     db: Db,
     settings: Settings,
@@ -55,10 +59,28 @@ struct Core {
     sent: Option<View>,
 }
 
+/// Time on a clock that never jumps, from an arbitrary fixed point.
+// shortcut: on macOS and Linux this stops while the computer sleeps (on Windows it
+// keeps running), use a boot-time clock there too if sleep should count the same everywhere
+#[cfg(not(target_os = "android"))]
+fn now() -> Duration {
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    START.get_or_init(std::time::Instant::now).elapsed()
+}
+
+/// Time since boot, including sleep: a phone in a pocket must not stop the block.
+#[cfg(target_os = "android")]
+fn now() -> Duration {
+    let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: `t` is a valid timespec for the call to fill in.
+    unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut t) };
+    Duration::new(t.tv_sec as u64, t.tv_nsec as u32)
+}
+
 impl Core {
     fn view(&self) -> View {
         View {
-            timer: self.timer.snapshot(self.clock.elapsed(), self.settings.target_minutes),
+            timer: self.timer.snapshot(now(), self.settings.target_minutes),
             completed_today: self.completed_today,
             settings: self.settings.clone(),
             hotkeys: self.hotkeys.clone(),
@@ -104,7 +126,7 @@ fn transition(app: &AppHandle, f: impl FnOnce(&mut Timer, &Settings, Duration) -
     let event = {
         let mut c = core(app);
         let c = &mut *c;
-        let event = f(&mut c.timer, &c.settings, c.clock.elapsed());
+        let event = f(&mut c.timer, &c.settings, now());
         if let Some(event) = event {
             c.record(event);
         }
@@ -120,7 +142,7 @@ fn transition(app: &AppHandle, f: impl FnOnce(&mut Timer, &Settings, Duration) -
         };
         let _ = app.emit("cue", cue);
     }
-    sync_cancel_hotkey(app);
+    platform::after_transition(app);
 }
 
 fn run_action(app: &AppHandle, action: Action) {
@@ -133,163 +155,8 @@ fn run_action(app: &AppHandle, action: Action) {
             t.cancel_safeguard();
             None
         }),
-        Action::Pin => {
-            let on = {
-                let mut c = core(app);
-                let new = Settings { always_on_top: !c.settings.always_on_top, ..c.settings.clone() };
-                c.error = c.apply_settings(new).err();
-                c.settings.always_on_top
-            };
-            pin(app, on);
-            publish(app);
-        }
-        Action::Dashboard => toggle_window(app, "dashboard"),
-        Action::DeepFocus => toggle_window(app, "focus"),
+        _ => platform::run_action(app, action),
     }
-}
-
-fn pin(app: &AppHandle, on: bool) {
-    if let Some(w) = app.get_webview_window("main") {
-        let _ = w.set_always_on_top(on);
-    }
-}
-
-/// Deep focus stands in for the small timer while it is open.
-fn show_main(app: &AppHandle) {
-    if let Some(w) = app.get_webview_window("focus").or_else(|| app.get_webview_window("main")) {
-        let _ = w.show();
-        let _ = w.unminimize();
-        let _ = w.set_focus();
-    }
-}
-
-/// Opens the window if it is closed. Otherwise deep focus closes, and the dashboard
-/// closes if it has focus or comes forward if not.
-fn toggle_window(app: &AppHandle, label: &'static str) {
-    if let Some(w) = app.get_webview_window(label) {
-        // The dashboard decides for itself: is_focused() is false here while the page has the keyboard.
-        let _ = if label == "focus" { w.close() } else { w.emit("toggle-dashboard", ()) };
-        return;
-    }
-    // Building a window from an event handler deadlocks on Windows.
-    let app = app.clone();
-    std::thread::spawn(move || {
-        let mut window = WebviewWindowBuilder::new(&app, label, WebviewUrl::default()).title("Focus Interval Trainer");
-        let main = app.get_webview_window("main");
-        if label == "dashboard" {
-            window = window.inner_size(820.0, 720.0).min_inner_size(520.0, 420.0);
-        } else {
-            // Full screen on the monitor the timer is on, and dark from the first frame.
-            let at = main.as_ref().and_then(|w| Some(w.outer_position().ok()?.to_logical::<f64>(w.scale_factor().ok()?)));
-            if let Some(at) = at {
-                window = window.position(at.x, at.y);
-            }
-            window = window.decorations(false).fullscreen(true).background_color(Color(27, 34, 41, 255));
-        }
-        let Ok(window) = window.build() else { return };
-        if let (Some(main), "focus") = (main, label) {
-            let _ = main.hide();
-        }
-        // A new window's page has no keyboard focus on Windows, so Esc and the hotkeys would miss it.
-        let _ = window.as_ref().set_focus();
-    });
-}
-
-/// Re-registers every system-wide binding except Cancel. Main thread only.
-fn sync_hotkeys(app: &AppHandle) {
-    let (settings, paused) = {
-        let c = core(app);
-        if c.hotkeys.unavailable.is_some() {
-            return;
-        }
-        (c.settings.clone(), c.hotkeys_paused)
-    };
-    let registry = app.global_shortcut();
-    let _ = registry.unregister_all();
-    let mut active = BTreeSet::new();
-    let mut failed = BTreeMap::new();
-    if !paused {
-        for (action, key) in settings.shortcuts().unwrap_or_default() {
-            if action != Action::Restart && !settings.global.contains(&action) {
-                continue;
-            }
-            match registry.register(key) {
-                Ok(()) => {
-                    active.insert(action);
-                }
-                Err(e) => {
-                    failed.insert(action, e.to_string());
-                }
-            }
-        }
-        let mut c = core(app);
-        c.hotkeys.active = active;
-        c.hotkeys.failed = failed;
-    }
-    sync_cancel_hotkey(app);
-    publish(app);
-}
-
-/// Holds the Cancel key (Escape by default) only while a safeguard window is
-/// open, so other apps keep it the rest of the time. Main thread only.
-fn sync_cancel_hotkey(app: &AppHandle) {
-    let (key, wanted) = {
-        let c = core(app);
-        if c.hotkeys.unavailable.is_some() {
-            return;
-        }
-        let key = c.settings.shortcuts().ok().and_then(|k| k.get(&Action::Cancel).copied());
-        (key, c.timer.in_safeguard() && !c.hotkeys_paused)
-    };
-    let Some(key) = key else { return };
-    let registry = app.global_shortcut();
-    if wanted != registry.is_registered(key) {
-        // If another app owns the key, pressing Restart again still cancels.
-        let _ = if wanted { registry.register(key) } else { registry.unregister(key) };
-    }
-}
-
-fn hotkey_pressed(app: &AppHandle, key: &tauri_plugin_global_shortcut::Shortcut) {
-    let bindings = core(app).settings.shortcuts().unwrap_or_default();
-    if let Some((&action, _)) = bindings.iter().find(|(_, k)| *k == key) {
-        let app2 = app.clone();
-        let _ = app.run_on_main_thread(move || run_action(&app2, action));
-    }
-}
-
-fn init_hotkeys(app: &AppHandle) {
-    let wayland = cfg!(target_os = "linux") && std::env::var_os("WAYLAND_DISPLAY").is_some();
-    let unavailable = if wayland {
-        Some("Wayland doesn't let apps register system-wide hotkeys. In your desktop's keyboard settings, bind a key to: focus-interval-trainer --restart".to_string())
-    } else {
-        let plugin = tauri_plugin_global_shortcut::Builder::new()
-            .with_handler(|app, key, event| {
-                if event.state == ShortcutState::Pressed {
-                    hotkey_pressed(app, key);
-                }
-            })
-            .build();
-        // Registered here, not on the builder, so a failure leaves a usable app.
-        app.plugin(plugin).err().map(|e| format!("System-wide hotkeys are unavailable: {e}"))
-    };
-    core(app).hotkeys.unavailable = unavailable;
-    sync_hotkeys(app);
-}
-
-/// A second launch lands here: `--restart` and friends drive the running app
-/// (for compositor key bindings), anything else brings it to the front.
-fn second_launch(app: &AppHandle, args: &[String]) {
-    let actions: Vec<Action> =
-        args.iter().filter_map(|a| serde_json::from_value(a.strip_prefix("--")?.replace('-', "_").into()).ok()).collect();
-    let app2 = app.clone();
-    let _ = app.run_on_main_thread(move || {
-        if actions.is_empty() {
-            show_main(&app2);
-        }
-        for action in actions {
-            run_action(&app2, action);
-        }
-    });
 }
 
 // Commands without `async` run on the main thread.
@@ -352,15 +219,15 @@ fn reset_keys(app: AppHandle) -> Result<(), String> {
 }
 
 fn after_settings_change(app: &AppHandle) {
-    pin(app, core(app).settings.always_on_top);
-    sync_hotkeys(app);
+    platform::settings_changed(app);
+    publish(app);
 }
 
 /// Lets the settings page record a combination that is currently a live hotkey.
 #[tauri::command]
 fn pause_hotkeys(app: AppHandle, paused: bool) {
     core(&app).hotkeys_paused = paused;
-    sync_hotkeys(&app);
+    platform::settings_changed(&app);
 }
 
 #[tauri::command]
@@ -377,52 +244,30 @@ async fn export(app: AppHandle, format: String) -> Result<bool, String> {
         _ => return Err("Unknown export format.".into()),
     };
     let text = text.map_err(|e| e.to_string())?;
+    #[allow(unused_mut)]
     let mut dialog = app.dialog().file().add_filter(name, &[&format]).set_file_name(format!("focus-history.{format}"));
+    #[cfg(desktop)]
     if let Some(w) = app.get_webview_window("dashboard") {
         dialog = dialog.set_parent(&w);
     }
     let Some(path) = dialog.blocking_save_file() else { return Ok(false) };
-    let path = path.into_path().map_err(|e| e.to_string())?;
-    std::fs::write(path, text).map_err(|e| e.to_string())?;
+    // Through the plugin because Android answers with a content:// address, not a path.
+    let options = OpenOptions::new().write(true).create(true).truncate(true).clone();
+    let mut file = app.fs().open(path, options).map_err(|e| e.to_string())?;
+    file.write_all(text.as_bytes()).map_err(|e| e.to_string())?;
     Ok(true)
 }
 
-fn build_tray(app: &AppHandle) -> tauri::Result<()> {
-    let item = |id, text| MenuItem::with_id(app, id, text, true, None::<&str>);
-    let menu = Menu::with_items(
-        app,
-        &[&item("show", "Show / Hide Timer")?, &item("pin", "Toggle Always on Top")?, &item("quit", "Quit")?],
-    )?;
-    let mut tray = TrayIconBuilder::new().tooltip("Focus Interval Trainer").menu(&menu).on_menu_event(|app, event| {
-        match event.id().as_ref() {
-            "show" => match app.get_webview_window("main") {
-                Some(w) if w.is_visible().unwrap_or(false) => {
-                    let _ = w.hide();
-                }
-                _ => show_main(app),
-            },
-            "pin" => run_action(app, Action::Pin),
-            "quit" => app.exit(0),
-            _ => {}
-        }
-    });
-    if let Some(icon) = app.default_window_icon() {
-        tray = tray.icon(icon.clone());
-    }
-    tray.build(app)?;
-    Ok(())
-}
-
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let app = tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, args, _| second_launch(app, &args)))
-        .plugin(
-            tauri_plugin_window_state::Builder::new()
-                .with_state_flags(StateFlags::SIZE | StateFlags::POSITION)
-                .with_denylist(&["focus"])
-                .build(),
-        )
+    let builder = tauri::Builder::default();
+    #[cfg(desktop)]
+    let builder = platform::plugins(builder);
+    #[cfg(mobile)]
+    let builder = builder.plugin(tauri_plugin_notification::init());
+    let app = builder
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_fs::init())
         .setup(|app| {
             let config_dir = app.path().app_config_dir()?;
             let data_dir = app.path().app_data_dir()?;
@@ -432,11 +277,7 @@ pub fn run() {
             let settings = Settings::load(&settings_path);
             let db = Db::open(&data_dir.join("focus.db"))?;
             let app = app.handle();
-            pin(app, settings.always_on_top);
             app.manage(Mutex::new(Core {
-                // shortcut: on macOS and Linux this clock stops while the computer sleeps (on Windows it
-                // keeps running), use a boot-time clock if sleep should count the same everywhere
-                clock: Instant::now(),
                 timer: Timer::new(),
                 completed_today: db.completed_today()?,
                 db,
@@ -447,8 +288,7 @@ pub fn run() {
                 error: None,
                 sent: None,
             }));
-            init_hotkeys(app);
-            build_tray(app)?;
+            platform::init(app)?;
 
             let app = app.clone();
             std::thread::spawn(move || loop {
@@ -460,22 +300,6 @@ pub fn run() {
             });
             Ok(())
         })
-        .on_window_event(|window, event| match event {
-            WindowEvent::CloseRequested { .. } if window.label() == "main" => window.app_handle().exit(0),
-            WindowEvent::CloseRequested { .. } if window.label() == "focus" => {
-                if let Some(main) = window.app_handle().get_webview_window("main") {
-                    let _ = main.show();
-                }
-            }
-            // Closed in the middle of recording a key binding.
-            WindowEvent::Destroyed if window.label() == "dashboard" => {
-                let app = window.app_handle();
-                if std::mem::take(&mut core(app).hotkeys_paused) {
-                    sync_hotkeys(app);
-                }
-            }
-            _ => {}
-        })
         .invoke_handler(tauri::generate_handler![
             view,
             act,
@@ -485,16 +309,22 @@ pub fn run() {
             reset_keys,
             pause_hotkeys,
             stats,
-            export
+            export,
+            #[cfg(mobile)]
+            platform::set_hidden
         ])
         .build(tauri::generate_context!())
         .expect("failed to start Focus Interval Trainer");
 
+    // On a phone the system ends the process at will, so there the block is restored instead.
+    #[cfg(mobile)]
+    app.run(|_, _| {});
+    #[cfg(desktop)]
     app.run(|app, event| match event {
         // Quitting mid-block is abandoning it.
-        RunEvent::Exit if core(app).timer.is_running() => run_action(app, Action::Start),
+        tauri::RunEvent::Exit if core(app).timer.is_running() => run_action(app, Action::Start),
         #[cfg(target_os = "macos")]
-        RunEvent::Reopen { .. } => show_main(app),
+        tauri::RunEvent::Reopen { .. } => platform::show_main(app),
         _ => {}
     });
 }

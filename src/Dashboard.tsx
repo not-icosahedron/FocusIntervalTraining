@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useCallback, useEffect, useState } from "react";
-import { useTauriEvent, type Stats, type View } from "./api";
+import { isPhone, useTauriEvent, type Stats, type View } from "./api";
 import { Progression } from "./Progression";
 import { SettingsPage } from "./SettingsPage";
 import { Tracking } from "./Tracking";
@@ -31,7 +31,14 @@ export function Dashboard({ view }: { view: View }) {
 
   return (
     <div className="flex h-full flex-col">
-      <nav className="flex gap-1 border-b border-line px-5 pt-3">
+      <nav className="dashboard-tabs flex gap-1 border-b border-line px-5 pt-3">
+        {isPhone && (
+          <button onClick={() => history.back()} aria-label="Back to the timer" className="-ml-2 px-2 pb-2.5 pt-1 text-dim">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M15 5l-7 7 7 7" />
+            </svg>
+          </button>
+        )}
         {pages.map((p) => (
           <button
             key={p}

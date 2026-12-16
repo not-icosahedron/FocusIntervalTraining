@@ -302,6 +302,88 @@ body {
   }
 }
 
+/* Phone: one full-screen window, touch targets at the bottom */
+[data-phone] {
+  -webkit-tap-highlight-color: transparent;
+}
+[data-phone] .compact {
+  grid-template-rows: auto 1fr auto auto;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+[data-phone] .compact .controls {
+  padding: 8px 12px 0;
+  opacity: 1;
+}
+[data-phone] .icon {
+  width: 48px;
+  height: 48px;
+}
+[data-phone] .icon svg {
+  width: 24px;
+  height: 24px;
+}
+[data-phone] .digits {
+  font-size: min(27vw, 40vh);
+}
+[data-phone] .status {
+  min-height: 48px;
+  gap: 14px;
+  padding: 0 16px;
+  font-size: 17px;
+}
+[data-phone] .pill {
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0 16px;
+}
+[data-phone] .dots i {
+  width: 8px;
+  height: 8px;
+}
+[data-phone] .drain {
+  inset: 0 0 auto;
+  height: calc(env(safe-area-inset-top) + 6px);
+}
+[data-phone] .dashboard-tabs {
+  padding-top: calc(env(safe-area-inset-top) + 12px);
+}
+.touch {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  min-height: 176px;
+  padding: 20px 24px;
+  font-size: 17px;
+}
+.big {
+  min-height: 72px;
+  border-radius: 20px;
+  font-weight: 600;
+}
+.big.primary {
+  color: var(--bg);
+  background: var(--accent);
+}
+.big.slip {
+  border: 2px solid var(--danger);
+  background: color-mix(in oklab, var(--danger) 16%, transparent);
+}
+.small {
+  min-height: 48px;
+  color: var(--dim);
+}
+@media (orientation: landscape) {
+  .touch {
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    min-height: 0;
+    padding: 4px 24px 12px;
+  }
+  .touch .big {
+    min-height: 48px;
+  }
+}
+
 /* Dashboard */
 @layer components {
   .card {
