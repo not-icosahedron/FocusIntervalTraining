@@ -34,7 +34,7 @@ export function Dashboard({ view }: { view: View }) {
           </button>
         ))}
       </nav>
-      <main className="flex-1 overflow-y-auto p-5">
+      <main className="flex-1 overflow-y-auto px-5 pb-16 pt-5">
         <div className="mx-auto flex max-w-3xl flex-col gap-4">
           {(error ?? view.error) && <p role="alert" className="text-danger">{error ?? view.error}</p>}
           {page === "Settings" && <SettingsPage view={view} />}

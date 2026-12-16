@@ -1,13 +1,97 @@
+<div align="center">
+
 # Focus Interval Trainer
 
-A small always-on-top timer for rebuilding concentration, based on Cal Newport's
-focus interval training. Pick a length, work on one thing, and if you drift off,
-press the restart hotkey: the block starts again from zero. There is no pause.
-When a length feels comfortable, add five minutes, up to 90.
+**A small, strict timer for rebuilding your concentration.**
 
-Built with Tauri v2, React and SQLite. It makes no network requests.
+[![build](https://github.com/not-icosahedron/FocusIntervalTraining/actions/workflows/build.yml/badge.svg)](https://github.com/not-icosahedron/FocusIntervalTraining/actions/workflows/build.yml)
 
-## Use
+<img src="docs/theme-deep-slate.png" width="390" alt="The compact timer counting down a 25-minute block, with four dots for the blocks completed today">
+
+</div>
+
+Based on Cal Newport's focus interval training. Pick a length and work on one thing.
+If you drift off, press the restart hotkey and the block starts again from zero.
+**There is no pause.** When a length feels comfortable, add five minutes, up to 90.
+
+For Windows, macOS and Linux. It works offline, makes no network requests and keeps
+your history on your computer.
+
+[Features](#features) · [Hotkeys](#hotkeys) · [Install](#install) · [Platform notes](#platform-notes) · [Develop](#develop)
+
+## Features
+
+Screenshots show sample data.
+
+### A timer that stays out of the way
+
+<img src="docs/controls.png" width="390" align="right" alt="The timer with its controls showing: start, restart, dashboard and pin">
+
+- Frameless, 260 × 150 and resizable, on top of your other windows unless you unpin it.
+- Controls appear only when you point at it. Drag it from anywhere.
+- One dot for each block completed today.
+- Remembers its size and position, and hides to the tray.
+- Measures time from a monotonic clock, so a busy computer can't make it drift.
+
+<br clear="both">
+
+### Slips have a consequence
+
+| 1. You press restart | 2. The block starts over |
+| --- | --- |
+| <img src="docs/safeguard.png" width="390" alt="Safeguard countdown reading: Resetting in 4s. Press again to cancel"> | <img src="docs/reset.png" width="390" alt="The timer back at 25:00 with a terracotta ripple around the edge"> |
+| A 5-second safeguard runs while the timer keeps counting. Press again, or `Esc`, if it was a misclick: no time is lost and nothing is logged. | Otherwise the slip is logged, you hear a low double tap, and a fresh block begins with a chime. |
+
+The hotkey works while any other app has focus, and no popup asks you why. The safeguard
+can last 1 to 15 seconds, or be turned off so that resets are instant.
+
+### A calm finish
+
+<img src="docs/completed.png" width="390" align="right" alt="A completed block at 00:00 with a gold glow and the buttons Next block and Done">
+
+- A singing bowl, a gold glow, and a suggestion to rest before the next block.
+- Four sounds in all: start, consequence, restart and goal. Each can be previewed and
+  muted, with one master volume.
+- Complete silence while the countdown runs.
+
+<br clear="both">
+
+### Tracking
+
+<img src="docs/tracking.png" width="640" alt="Tracking page: today's focus time against the 4-hour limit, a 14-day bar chart, a 30-day heatmap and the session log">
+
+- Today's focus time against a 4-hour limit. It warns you gently and never locks you out.
+- Completed blocks, resets, and the clean completion rate: `completed / (completed + resets)`.
+- A 14-day chart, a 30-day heatmap, a session log and a day-by-day table.
+- Export to CSV or JSON.
+
+### Progression at your own pace
+
+<img src="docs/progression.png" width="640" alt="Progression page: current interval with level controls, the 5 to 90 minute ladder, streaks and milestones">
+
+- A ladder from 5 to 90 minutes in 5-minute steps. Only you decide when to move.
+- A quiet nudge after 14 active days or 14 clean blocks at one length.
+- Streaks for days in a row and for blocks with no resets.
+- Six milestones, from *First Unbroken Block* to *90-Minute Summit*.
+
+### Themes and settings
+
+| Deep Slate | Forest Mist | Twilight Ink |
+| --- | --- | --- |
+| <img src="docs/theme-deep-slate.png" alt="Deep Slate theme"> | <img src="docs/theme-forest-mist.png" alt="Forest Mist theme"> | <img src="docs/theme-twilight-ink.png" alt="Twilight Ink theme"> |
+| **Warm Sand** | **Paper Light** | |
+| <img src="docs/theme-warm-sand.png" alt="Warm Sand theme"> | <img src="docs/theme-paper-light.png" alt="Paper Light theme"> | Backgrounds drift slowly, or stay still if you prefer. |
+
+<details>
+<summary>See the settings page</summary>
+
+<img src="docs/settings.png" width="640" alt="Settings page: safeguard, hotkeys, sound and appearance">
+
+</details>
+
+## Hotkeys
+
+All of them can be changed in Settings, which refuses duplicates and can restore the defaults.
 
 | Action | Default (`Cmd` on macOS) | Works while another app has focus |
 | --- | --- | --- |
@@ -19,12 +103,40 @@ Built with Tauri v2, React and SQLite. It makes no network requests.
 
 A system-wide hotkey is taken away from every other app: with the defaults, browsers
 lose `Ctrl+Shift+R` (hard reload) and many apps lose `Ctrl+Shift+S` (Save As)
-while this is running. Change them in Settings if that bothers you.
+while this is running.
 
 Closing the timer hides it. Show it again, or quit, from the tray icon. Quitting
 during a block counts as abandoning it.
 
+## Install
+
+There is no published release yet. Open the latest successful
+[build](https://github.com/not-icosahedron/FocusIntervalTraining/actions/workflows/build.yml),
+sign in to GitHub, and download the installers for your system under *Artifacts*:
+
+| System | Files |
+| --- | --- |
+| Windows (x64) | `.exe` or `.msi` |
+| macOS (Apple Silicon) | `.dmg` |
+| Linux (x64) | `.AppImage` or `.deb` |
+
+They are not code-signed, so Windows and macOS will warn on first launch. The app has been
+used on Windows only so far; the macOS and Linux versions build and pass the tests, but
+have not been tried by hand.
+
+## Platform notes
+
+- **macOS:** the hotkeys use an API that needs no Accessibility or Input Monitoring permission.
+- **Linux, X11:** hotkeys work directly.
+- **Linux, Wayland:** apps can't register system-wide hotkeys. In your desktop's keyboard
+  settings, bind keys to `focus-interval-trainer --restart`, `--start`, `--cancel`, `--pin`
+  or `--dashboard`, which control the running app. Always on top is also up to the compositor.
+- **Sleep:** if the computer sleeps during a block, the countdown keeps going on Windows and
+  stops on macOS and Linux.
+
 ## Develop
+
+Built with Tauri v2 (Rust), React, TypeScript, Tailwind CSS and SQLite.
 
 Needs Node 20.19 or later, Rust, and the
 [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your system.
@@ -37,7 +149,7 @@ npm run tauri build    # installers, in src-tauri/target/release/bundle
 ```
 
 Installers can only be built on their own system, so `.github/workflows/build.yml`
-builds all three. They are not code-signed: Windows and macOS will warn on first launch.
+builds all three.
 
 | File | What it does |
 | --- | --- |
@@ -51,12 +163,6 @@ History (`focus.db`) and preferences (`settings.json`) are in the app data folde
 `%APPDATA%`, `~/Library/Application Support`, or `~/.local/share` and `~/.config`,
 under `io.github.not-icosahedron.focus-interval-trainer`.
 
-## Platform notes
+## License
 
-- **macOS:** the hotkeys use an API that needs no Accessibility or Input Monitoring permission.
-- **Linux, X11:** hotkeys work directly.
-- **Linux, Wayland:** apps can't register system-wide hotkeys. In your desktop's keyboard
-  settings, bind keys to `focus-interval-trainer --restart`, `--start`, `--cancel`, `--pin`
-  or `--dashboard`, which control the running app. Always on top is also up to the compositor.
-- **Sleep:** if the computer sleeps during a block, the countdown keeps going on Windows and
-  stops on macOS and Linux.
+[MIT](LICENSE)
