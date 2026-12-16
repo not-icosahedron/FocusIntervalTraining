@@ -17,7 +17,32 @@ If you drift off, press the restart hotkey and the block starts again from zero.
 For Windows, macOS, Linux and Android. It works offline, makes no network requests and keeps
 your history on your device.
 
-[Features](#features) · [Hotkeys](#hotkeys) · [Install](#install) · [Platform notes](#platform-notes) · [Develop](#develop)
+[Download](#download) · [Features](#features) · [Hotkeys](#hotkeys) · [Platform notes](#platform-notes) · [Develop](#develop)
+
+## Download
+
+| System | Download | Size |
+| --- | --- | --- |
+| **Windows** 10 and 11 (x64) | **[Installer](https://github.com/not-icosahedron/FocusIntervalTraining/releases/latest/download/Focus-Interval-Trainer-Windows-Setup.exe)** | 2.6 MB |
+| | [Portable, no installation](https://github.com/not-icosahedron/FocusIntervalTraining/releases/latest/download/Focus-Interval-Trainer-Windows-Portable.exe) | 9.7 MB |
+| | [MSI package](https://github.com/not-icosahedron/FocusIntervalTraining/releases/latest/download/Focus-Interval-Trainer-Windows.msi) | 3.6 MB |
+| **macOS** (Apple Silicon) | **[Disk image](https://github.com/not-icosahedron/FocusIntervalTraining/releases/latest/download/Focus-Interval-Trainer-macOS.dmg)** | 3.1 MB |
+| **Linux** (x64) | **[AppImage, no installation](https://github.com/not-icosahedron/FocusIntervalTraining/releases/latest/download/Focus-Interval-Trainer-Linux.AppImage)** | 82 MB |
+| | [Debian and Ubuntu package](https://github.com/not-icosahedron/FocusIntervalTraining/releases/latest/download/Focus-Interval-Trainer-Linux.deb) | 3.7 MB |
+| **Android** 8 or later | **[APK](https://github.com/not-icosahedron/FocusIntervalTraining/releases/latest/download/Focus-Interval-Trainer-Android.apk)** | 14.8 MB |
+
+These always point to the newest version. Older ones are on the
+[releases page](https://github.com/not-icosahedron/FocusIntervalTraining/releases).
+
+- **First launch:** the files are not signed with a paid certificate, so Windows and macOS
+  warn you, and Android asks you to allow installing from your browser or file manager.
+- **Tested so far:** used by hand on Windows only. The other versions build and pass the
+  automated tests, but have not been tried on a real device yet.
+- **Updating:** quit the running app before opening a newer version. Only one copy runs at a
+  time, so otherwise the old one comes to the front.
+- **Portable versions** are one file you can run from anywhere, but history and settings stay
+  in your user folder on each computer, shared with the installed version. The Windows one
+  needs the WebView2 runtime, which Windows 11 includes.
 
 ## Features
 
@@ -127,31 +152,6 @@ while this is running.
 
 Closing the timer quits the app, and quitting during a block counts as abandoning it.
 To keep it running out of sight, use *Show / Hide Timer* in the tray menu.
-
-## Install
-
-There is no published release yet. Open the latest successful
-[build](https://github.com/not-icosahedron/FocusIntervalTraining/actions/workflows/build.yml),
-sign in to GitHub, and download the installers for your system under *Artifacts*:
-
-| System | Installer | Portable, no installation |
-| --- | --- | --- |
-| Windows (x64) | `-setup.exe` or `.msi` | `-portable.exe` |
-| macOS (Apple Silicon) | `.dmg` | |
-| Linux (x64) | `.deb` | `.AppImage` |
-| Android 8 or later | `.apk` | |
-
-The portable versions are a single file you can run from anywhere, such as a USB stick.
-History and settings still live in your user folder on each computer, shared with the
-installed version, so they don't travel with the file. On Windows it needs the WebView2
-runtime, which Windows 11 includes.
-
-They are not code-signed, so Windows and macOS will warn on first launch. The app has been
-used on Windows only so far; the macOS and Linux versions build and pass the tests, but
-have not been tried by hand, and the Android app has not been run on a phone yet.
-
-Quit the running app before opening a newer version. Only one copy runs at a time, so
-otherwise the old one comes to the front.
 
 ## Platform notes
 
