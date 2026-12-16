@@ -1,0 +1,275 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-ink: var(--ink);
+  --color-dim: var(--dim);
+  --color-card: var(--card);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-danger: var(--danger);
+  --color-gold: var(--gold);
+}
+
+:root {
+  color-scheme: dark;
+  scrollbar-color: var(--dim) transparent;
+  --bg: #1b2229;
+  --mist-a: #2c3b47;
+  --mist-b: #26343a;
+  --ink: #e4eaee;
+  --dim: #9dabb5;
+  --card: #232c34;
+  --line: #35414b;
+  --accent: #7fb3c8;
+  --danger: #dd8a74;
+  --gold: #dcbb78;
+}
+[data-theme="forest-mist"] {
+  --bg: #18211d;
+  --mist-a: #2a4036;
+  --mist-b: #33453c;
+  --ink: #e3ebe5;
+  --dim: #9db0a4;
+  --card: #202b26;
+  --line: #33423a;
+  --accent: #86bd9f;
+}
+[data-theme="twilight-ink"] {
+  --bg: #1b1a2b;
+  --mist-a: #35305a;
+  --mist-b: #442f4f;
+  --ink: #e9e6f2;
+  --dim: #aaa5c2;
+  --card: #242238;
+  --line: #3a3753;
+  --accent: #a89be0;
+}
+[data-theme="warm-sand"] {
+  color-scheme: light;
+  --bg: #e9dcc7;
+  --mist-a: #f3e8d6;
+  --mist-b: #dcc6a6;
+  --ink: #3b3022;
+  --dim: #66573f;
+  --card: #f3e9d9;
+  --line: #d3c1a3;
+  --accent: #8a6330;
+  --danger: #a63f28;
+  --gold: #8a6410;
+}
+[data-theme="paper-light"] {
+  color-scheme: light;
+  --bg: #f4f4f1;
+  --mist-a: #ffffff;
+  --mist-b: #e3e8e6;
+  --ink: #26292b;
+  --dim: #5d6468;
+  --card: #ffffff;
+  --line: #d9dcda;
+  --accent: #3f7a72;
+  --danger: #ad4430;
+  --gold: #8a6a1c;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: system-ui, sans-serif;
+  font-size: 14px;
+  user-select: none;
+  cursor: default;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Compact timer */
+.compact {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  display: grid;
+  grid-template-rows: 34px 1fr 34px;
+  isolation: isolate;
+}
+.ambient {
+  position: absolute;
+  inset: -40%;
+  z-index: -1;
+  background:
+    radial-gradient(45% 50% at 32% 38%, var(--mist-a), transparent),
+    radial-gradient(40% 55% at 70% 64%, var(--mist-b), transparent);
+  animation: drift 48s ease-in-out infinite alternate;
+  transition: opacity 2s;
+}
+[data-phase="focusing"] .ambient {
+  opacity: 0.75;
+}
+@keyframes drift {
+  from { transform: translate(-9%, -6%) rotate(0deg); }
+  to { transform: translate(9%, 7%) rotate(14deg); }
+}
+
+.digits {
+  place-self: center;
+  font-family: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, "DejaVu Sans Mono", monospace;
+  font-variant-numeric: tabular-nums;
+  font-weight: 300;
+  font-size: min(24vw, 46vh);
+  line-height: 1;
+  letter-spacing: -0.04em;
+  transition: color 1s;
+}
+[data-phase="completed"] .digits {
+  color: var(--gold);
+}
+
+.controls {
+  display: flex;
+  gap: 2px;
+  padding: 5px 6px 0;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+.compact:hover .controls,
+.controls:focus-within {
+  opacity: 1;
+}
+@media (hover: none) {
+  .controls { opacity: 1; }
+}
+.icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  color: var(--dim);
+}
+.icon:hover:enabled {
+  color: var(--ink);
+  background: color-mix(in oklab, var(--ink) 10%, transparent);
+}
+.icon:disabled {
+  opacity: 0.35;
+}
+.icon[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 10px 6px;
+  font-size: 12px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+.status b {
+  color: var(--ink);
+}
+.dots {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.pill {
+  padding: 2px 9px;
+  border-radius: 99px;
+  color: var(--ink);
+  background: color-mix(in oklab, var(--ink) 11%, transparent);
+}
+.pill:hover {
+  background: color-mix(in oklab, var(--ink) 20%, transparent);
+}
+
+.drain {
+  position: absolute;
+  inset: auto 0 0;
+  height: 4px;
+  background: var(--danger);
+  transform-origin: left;
+  animation: drain linear forwards;
+}
+@keyframes drain {
+  to { transform: scaleX(0); }
+}
+.ripple {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle, transparent 35%, var(--danger));
+  box-shadow: inset 0 0 0 2px var(--danger);
+  animation: ripple 1.4s ease-out forwards;
+}
+@keyframes ripple {
+  from { opacity: 0.6; }
+  to { opacity: 0; }
+}
+[data-phase="completed"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(60% 75% at 50% 48%, color-mix(in oklab, var(--gold) 38%, transparent), transparent);
+  animation: breathe 6s ease-in-out infinite alternate;
+}
+@keyframes breathe {
+  from { opacity: 0.35; }
+  to { opacity: 1; }
+}
+
+/* The drain bar carries information, so it keeps moving. */
+[data-still] .ambient,
+[data-still] .compact::after {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ambient,
+  .compact::after {
+    animation: none !important;
+  }
+}
+
+/* Dashboard */
+@layer components {
+  .card {
+    @apply rounded-xl bg-card p-5;
+  }
+  .card > h2 {
+    @apply mb-3 text-[15px] font-semibold;
+  }
+  .btn {
+    @apply rounded-lg border border-line px-3 py-1.5 hover:bg-line/50 disabled:opacity-40;
+  }
+  .row {
+    @apply flex min-h-11 items-center justify-between gap-4 border-b border-line py-1.5 last:border-0;
+  }
+  table.data {
+    @apply w-full text-left tabular-nums;
+  }
+  table.data th {
+    @apply sticky top-0 bg-card py-1.5 font-medium text-dim;
+  }
+  table.data td {
+    @apply border-t border-line py-1.5;
+  }
+}
+input[type="range"],
+input[type="checkbox"] {
+  accent-color: var(--accent);
+}
